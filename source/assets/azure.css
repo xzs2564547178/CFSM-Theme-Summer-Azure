@@ -2214,3 +2214,88 @@ svg.bn-post-art {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* ============ v3.1: 字体与对齐整理 ============ */
+/* 数字一律等宽对齐，避免跳动和参差 */
+body {
+  font-variant-numeric: tabular-nums;
+}
+/* 中文文本不用等宽字体（mono 只留给纯数字/拉丁串） */
+.node-sub,
+.tag,
+.lat-name,
+.traffic-reset-inline,
+.lt-name-sub,
+.legend-item,
+.pstat-name,
+.modal-note,
+.bn-hud-foot,
+.lhead,
+.kv .v {
+  font-family: var(--font-sans);
+}
+/* 字距收紧，中文不再被拉开 */
+.kpi-label {
+  letter-spacing: 0.1em;
+}
+.nm-top .lbl {
+  letter-spacing: 0.08em;
+}
+.gs-online {
+  letter-spacing: 0.08em;
+}
+.node-sub {
+  font-size: 11.5px;
+  letter-spacing: 0;
+}
+.tag {
+  letter-spacing: 0;
+  line-height: 1.55;
+}
+/* 字号阶梯统一 */
+.node-name {
+  font-size: 15px;
+}
+.node-io {
+  font-size: 12.5px;
+}
+.node-traffic .traffic-top {
+  font-size: 12px;
+}
+.lat-ms {
+  font-size: 16px;
+}
+.lt-name-sub {
+  font-size: 11px;
+}
+/* 对齐细节：指标行基线、延迟格等高、速率两端对齐 */
+.nm-top {
+  align-items: baseline;
+  line-height: 1.3;
+}
+.lat-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.lat-top {
+  line-height: 1.3;
+}
+.node-io span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+/* 页脚中文同样不用等宽字体 */
+.site-foot {
+  font-family: var(--font-sans);
+  letter-spacing: 0.02em;
+}
+/* 列表表头与单元格字号统一 */
+.lhead {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.lt-cell {
+  line-height: 1.45;
+}
