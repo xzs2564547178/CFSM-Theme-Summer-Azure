@@ -700,9 +700,9 @@ a {
   gap: 8px;
 }
 .ov-split {
-  grid-column: span 4;
+  grid-column: span 12;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   gap: 14px;
 }
 .ov-split .card {
@@ -721,16 +721,15 @@ a {
     grid-column: span 12;
     min-height: 188px;
   }
-  .ov-kpi,
+  .ov-kpi {
+    grid-column: span 12;
+  }
   .ov-split {
-    grid-column: span 6;
+    grid-column: span 12;
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 @media (max-width: 640px) {
-  .ov-kpi,
-  .ov-split {
-    grid-column: span 12;
-  }
   .postcard {
     min-height: 172px;
   }
