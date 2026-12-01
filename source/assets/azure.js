@@ -393,7 +393,7 @@ function lineDefs(s) {
 }
 
 function lossCls(loss) {
-  if (!loss) return "";
+  if (!loss) return "is-ok";
   return loss > 10 ? "is-red" : "is-amber";
 }
 
