@@ -1572,3 +1572,12 @@ a {
     bottom: 74px;
   }
 }
+
+/* 明信片真实图片（img）适配 */
+img.bn-post-art {
+  object-fit: cover;
+  object-position: center 22%;
+}
+img.post-art {
+  object-fit: cover;
+}
