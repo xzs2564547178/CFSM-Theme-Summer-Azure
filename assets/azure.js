@@ -6,13 +6,18 @@
 const ONLINE_WINDOW = 300000; // 5 分钟
 const SKIN_KEY = "cfsm-azure-skin";
 
+const VIEW_KEY = "cfsm-azure-view";
+
 const state = {
   config: null,
   servers: [],
   stats: null,
   sys: null,
   keyword: "",
+  group: "",
+  view: "card",
   timer: null,
+  clockTimer: null,
   activeId: null,
   fetchedAt: Date.now(),
 };
@@ -76,10 +81,6 @@ function parseLimit(str) {
   const unit = (m[2] || "").toUpperCase();
   const mult = { "": 1024 ** 3, K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 }[unit] || 1;
   return val * mult;
-}
-
-function shortName(name) {
-  return String(name || "未命名").replace(/^[\p{Extended_Pictographic}\s]+/u, "").trim() || name;
 }
 
 function limitLabel(limitBytes) {
@@ -159,38 +160,78 @@ function spark(series, warn) {
   return `<svg class="${cls}" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="${area}"></path><path class="spark-line" d="${d}"></path></svg>`;
 }
 
-function uptimeText(bootTs) {
-  const t = Number(bootTs) || 0;
+function shortName(name) {
+  return String(name || "未命名").replace(/^[\p{Extended_Pictographic}\s]+/u, "").trim() || name;
+}
+
+/** 运行时长：boot_time 为毫秒时间戳 */
+function fmtUptime(bootTime) {
+  const t = Number(bootTime) || 0;
   if (!t) return "";
-  let s = Math.max(0, (state.fetchedAt - t) / 1000);
-  const d = Math.floor(s / 86400);
-  s -= d * 86400;
-  const h = Math.floor(s / 3600);
-  s -= h * 3600;
-  const m = Math.floor(s / 60);
+  let sec = Math.max(0, Math.floor((state.fetchedAt - t) / 1000));
+  const d = Math.floor(sec / 86400);
+  sec -= d * 86400;
+  const h = Math.floor(sec / 3600);
+  sec -= h * 3600;
+  const m = Math.floor(sec / 60);
   if (d > 0) return `${d}d ${h}h`;
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
 }
 
-/** 节点卡顶部的标签条内容 */
-function nodeChips(s) {
-  const chips = [];
-  const rawTags = String(s.tags || "")
-    .split(/[,，\s]+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  for (const t of rawTags.slice(0, 3)) chips.push({ text: t, tone: "accent" });
+/** 流量重置：reset_day 为每月重置日，返回 {label, days} */
+function resetInfo(s) {
+  const day = Number(s.reset_day) || 0;
+  if (!day || day < 1 || day > 31) return null;
+  const now = new Date(state.fetchedAt);
+  const y = now.getFullYear();
+  const mo = now.getMonth();
+  let next = new Date(y, mo, day);
+  if (next <= now) next = new Date(y, mo + 1, day);
+  const days = Math.ceil((next - now) / 86400000);
+  return { label: `${day}日重置`, days };
+}
 
-  if (s.traffic_limit) chips.push({ text: limitLabel(parseLimit(s.traffic_limit)), tone: "plain" });
-  if (s.server_group) chips.push({ text: s.server_group, tone: "plain" });
+function loadAvg1(s) {
+  const v = parseFloat(String(s.load_avg || "").trim().split(/\s+/)[0]);
+  return isFinite(v) ? v : null;
+}
 
-  return chips
-    .map(
-      (c) =>
-        `<span class="chip ${c.tone === "accent" ? "is-accent" : ""}">${esc(c.text)}</span>`
-    )
-    .join("");
+/** 明信片插画：原创简笔海景 SVG（天空 / 太阳 / 云 / 海） */
+function postcardArt(cls) {
+  return `
+  <svg class="${cls}" viewBox="0 0 400 225" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="pcSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7ec8ff"/>
+        <stop offset="0.55" stop-color="#bfe6ff"/>
+        <stop offset="1" stop-color="#eafaff"/>
+      </linearGradient>
+      <linearGradient id="pcSea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2fb9c9"/>
+        <stop offset="1" stop-color="#1a7cf2"/>
+      </linearGradient>
+    </defs>
+    <rect width="400" height="150" fill="url(#pcSky)"/>
+    <circle cx="322" cy="46" r="24" fill="#ffd76e"/>
+    <circle cx="322" cy="46" r="34" fill="#ffd76e" opacity="0.25"/>
+    <g fill="#ffffff" opacity="0.92">
+      <ellipse cx="86" cy="44" rx="34" ry="11"/>
+      <ellipse cx="112" cy="38" rx="24" ry="9"/>
+      <ellipse cx="238" cy="66" rx="28" ry="9"/>
+      <ellipse cx="258" cy="60" rx="18" ry="7"/>
+    </g>
+    <rect y="150" width="400" height="75" fill="url(#pcSea)"/>
+    <g stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="0.55">
+      <path d="M28 172h44"/><path d="M96 190h58"/><path d="M196 168h40"/>
+      <path d="M272 196h64"/><path d="M52 208h36"/><path d="M318 178h30"/>
+    </g>
+    <path d="M0 150 Q 60 142 130 149 T 270 149 T 400 148 V225 H0 Z" fill="#ffffff" opacity="0.16"/>
+    <g fill="none" stroke="#0d253d" stroke-width="2" stroke-linecap="round" opacity="0.65">
+      <path d="M168 36q6-6 12 0q6-6 12 0"/>
+      <path d="M202 26q5-5 10 0q5-5 10 0"/>
+    </g>
+  </svg>`;
 }
 
 /* ---------------- skin ---------------- */
@@ -202,10 +243,6 @@ function applySkin(skin) {
     btn.textContent = skin === "night" ? "☀" : "🌙";
     btn.setAttribute("aria-label", skin === "night" ? "切换至盛夏晴空" : "切换至仲夏星夜");
     btn.title = btn.getAttribute("aria-label");
-  }
-  const board = document.querySelector(".lightbox-bar span:first-child");
-  if (board) {
-    board.textContent = `SUMMER AZURE // ${skin === "night" ? "NIGHT" : "DAY"}`;
   }
 }
 
@@ -246,106 +283,104 @@ async function loadServers() {
 
 /* ---------------- render ---------------- */
 
-function renderOverview() {
+const WEEKDAY = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+function tickClock() {
+  const t = $("#clockTime");
+  if (!t) return;
+  const now = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  t.textContent = `${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}`;
+  const d = $("#clockDate");
+  if (d) d.textContent = `${WEEKDAY[now.getDay()]} · ${MONTHS[now.getMonth()]} ${p2(now.getDate())}`;
+}
+
+function renderBanner() {
   const list = state.servers;
   const online = list.filter(isOnline).length;
   const total = list.length;
   const st = state.stats || {};
 
-  let ramUsed = 0,
-    ramTotal = 0,
-    diskUsed = 0,
-    diskTotal = 0;
+  let ramTotal = 0,
+    diskTotal = 0,
+    vcpu = 0;
   list.forEach((s) => {
-    ramUsed += Number(s.ram_used) || 0;
     ramTotal += Number(s.ram_total) || 0;
-    diskUsed += Number(s.disk_used) || 0;
     diskTotal += Number(s.disk_total) || 0;
+    vcpu += Number(s.cpu_cores) || 0;
   });
 
-  const cpuAvg = list.length
-    ? list.reduce((a, s) => a + (Number(s.cpu) || 0), 0) / list.length
-    : 0;
-
   const title = state.config?.site_title || "Server Monitor";
-  const idx = String(total).padStart(2, "0");
-
-  const ramP = pct(ramUsed, ramTotal);
-  const diskP = pct(diskUsed, diskTotal);
+  const skinName = document.documentElement.dataset.skin === "night" ? "仲夏星夜" : "盛夏晴空";
 
   return `
-  <section class="overview fade-in">
-    <article class="postcard" id="postcard" role="button" tabindex="0" aria-label="查看盛夏晴空明信片">
-      <img src="/assets/postcard-${document.documentElement.dataset.skin === "night" ? "night" : "day"}.svg" alt="盛夏晴空" id="postcardImg" />
-      <div class="postcard-flare"></div>
-      <span class="postcard-badge">AZURE // ${String(total).padStart(2, "0")}</span>
-      <span class="postcard-clock" id="postcardClock"></span>
-      <div class="postcard-foot">
-        <span class="postcard-title">
-          <span class="t1">${esc(title)}</span>
-          <span class="t2">${online}/${total} ONLINE</span>
-        </span>
-        <button class="postcard-btn" id="galleryBtn" type="button">赏图</button>
+  <section class="banner fade-in">
+    <article class="card bn-clock">
+      <div class="bn-clock-top">
+        <span class="kpi-label">${esc(title)} · Summer Azure</span>
+        <span class="pill ${online === total && total ? "is-ok" : online ? "is-warn" : "is-bad"}">${online}/${total} ONLINE</span>
+      </div>
+      <div class="bn-clock-time num" id="clockTime">--:--:--</div>
+      <div class="bn-clock-date num" id="clockDate">—</div>
+      <div class="bn-clock-sub">
+        <span class="hud-dot ${online ? "" : "is-off"}"></span>
+        <span>LIVE · ${esc(skinName)}</span>
       </div>
     </article>
 
-    <article class="card ov-hero">
-      <div class="hero-top">
-        <div style="min-width:0">
-          <h1 class="hero-title">${esc(title)}</h1>
-          <div class="hero-meta">
-            <span class="pill ${online === total && total ? "is-ok" : online ? "is-warn" : "is-bad"}">
-              ${online}/${total} ONLINE
-            </span>
-            <span class="pill">${total} NODES</span>
-          </div>
+    <article class="card bn-hud">
+      <div class="bn-hud-head">
+        <span class="kpi-label">Matrix HUD</span>
+        <span class="bn-hud-online num">${vcpu} vCPU · ${online}/${total} ONLINE</span>
+      </div>
+      <div class="bn-hud-grid">
+        <div class="bn-cell">
+          <span class="kpi-label">LIVE IO</span>
+          <span class="bn-cell-v num">↑ ${speed(st.globalSpeedOut || 0)}</span>
+          <span class="bn-cell-v num">↓ ${speed(st.globalSpeedIn || 0)}</span>
         </div>
-        <div class="rail-logo" style="width:38px;height:38px;border-radius:12px;font-size:12px">${esc(idx)}</div>
-      </div>      <div class="hero-bars">
-        <div class="hero-bar-row">
-          <span class="lbl">AVG</span>
-          <div class="bar"><i style="width:${clampPct(cpuAvg)}%"></i></div>
-          <span class="val">${cpuAvg.toFixed(0)}% CPU</span>
+        <div class="bn-cell">
+          <span class="kpi-label">TRAFFIC</span>
+          <span class="bn-cell-v num">↑ ${bytes(st.globalNetTx || 0, 1)}</span>
+          <span class="bn-cell-v num">↓ ${bytes(st.globalNetRx || 0, 1)}</span>
         </div>
-        <div class="hero-bar-row">
-          <span class="lbl">RAM</span>
-          <div class="bar is-ram"><i style="width:${clampPct(ramP)}%"></i></div>
-          <span class="val">${memoryMB(ramUsed)}</span>
+        <div class="bn-cell">
+          <span class="kpi-label">MEMORY</span>
+          <span class="bn-cell-v num">${memoryMB(ramTotal)}</span>
         </div>
-        <div class="hero-bar-row">
-          <span class="lbl">DSK</span>
-          <div class="bar ${diskP > 85 ? "is-warn" : ""}"><i style="width:${clampPct(diskP)}%"></i></div>
-          <span class="val">${bytes(diskUsed * 1024 * 1024, 0)}</span>
+        <div class="bn-cell">
+          <span class="kpi-label">STORAGE</span>
+          <span class="bn-cell-v num">${bytes(diskTotal * 1024 * 1024, 0)}</span>
         </div>
       </div>
     </article>
 
-    <article class="card ov-kpi">
-      <span class="kpi-label">TRAFFIC</span>
-      <div class="kpi-value num">${bytes(st.globalNetTx || 0, 1)}<small>↑</small></div>
-      <div class="kpi-value num">${bytes(st.globalNetRx || 0, 1)}<small>↓</small></div>
-      <span class="kpi-sub">累计上下行</span>
+    <article class="card bn-post">
+      ${postcardArt("bn-post-art")}
+      <div class="bn-post-meta">
+        <span class="bn-post-tag">AZURE//01</span>
+        <span class="bn-post-count num">${online}/${total}</span>
+      </div>
+      <div class="bn-post-foot">
+        <span>Summer Azure Postcard</span>
+        <button class="bn-post-btn" id="postcardBtn" type="button">赏图</button>
+      </div>
     </article>
-
-    <div class="ov-split">
-      <div class="card">
-        <span class="kpi-label">LIVE OUT</span>
-        <div class="kpi-value num" style="font-size:17px">${speed(st.globalSpeedOut || 0)}</div>
-      </div>
-      <div class="card">
-        <span class="kpi-label">LIVE IN</span>
-        <div class="kpi-value num" style="font-size:17px">${speed(st.globalSpeedIn || 0)}</div>
-      </div>
-      <div class="card">
-        <span class="kpi-label">MEMORY</span>
-        <div class="kpi-value num" style="font-size:17px">${memoryMB(ramTotal)}</div>
-      </div>
-      <div class="card">
-        <span class="kpi-label">STORAGE</span>
-        <div class="kpi-value num" style="font-size:17px">${bytes(diskTotal * 1024 * 1024, 0)}</div>
-      </div>
-    </div>
   </section>`;
+}
+
+function renderFooter() {
+  const total = state.servers.length;
+  const online = state.servers.filter(isOnline).length;
+  const title = state.config?.site_title || "Server Monitor";
+  const ver = state.config?.version || "";
+  return `
+  <footer class="site-foot">
+    <span>${esc(title)} · CFSM MONITOR · SUMMER AZURE</span>
+    <span class="site-foot-r num">${online}/${total} ONLINE${ver ? " · v" + esc(ver) : ""}</span>
+    <span class="site-foot-hint">点击任意节点查看历史负载与 Ping 延迟曲线</span>
+  </footer>`;
 }
 
 function pingRows(s, opts = {}) {
@@ -373,7 +408,8 @@ function pingRows(s, opts = {}) {
           <span class="carrier">${esc(label)}</span>
           ${spark(series, warn)}
           <span class="ms ${warn ? "is-warn" : ""}">${last.toFixed(0)}<i>ms</i>${arrow}</span>
-          <span class="loss">${lossNum > 0 ? lossNum.toFixed(1) + "%" : "—"}</span>
+          <span class="avg">${series.length > 1 ? "均" + avg.toFixed(0) : ""}</span>
+          <span class="loss ${lossNum > 5 ? "is-warn" : ""}">${lossNum > 0 ? lossNum.toFixed(1) + "%" : "—"}</span>
         </div>`;
     })
     .filter(Boolean);
@@ -384,12 +420,15 @@ function pingRows(s, opts = {}) {
     if (!series.length) continue;
     const name = sys[`node_${i}_name`] || `Node ${i}`;
     const last = series[series.length - 1];
+    const avgN = series.reduce((a, b) => a + b, 0) / series.length;
+    const lossN = Number(s[`loss_node_${i}`]) || 0;
     nodeRows.push(`
       <div class="ping-row">
         <span class="carrier">${esc(name)}</span>
         ${spark(series, last > 220)}
         <span class="ms ${last > 220 ? "is-warn" : ""}">${last.toFixed(0)}<i>ms</i></span>
-        <span class="loss">—</span>
+        <span class="avg">${series.length > 1 ? "均" + avgN.toFixed(0) : ""}</span>
+        <span class="loss ${lossN > 5 ? "is-warn" : ""}">${lossN > 0 ? lossN.toFixed(1) + "%" : "—"}</span>
       </div>`);
   }
 
@@ -415,21 +454,25 @@ function nodeCard(s) {
   if (s.cpu_cores) subBits.push(`${s.cpu_cores}C`);
   if (s.ram_total) subBits.push(memoryMB(s.ram_total));
   if (s.disk_total) subBits.push(bytes(s.disk_total * 1024 * 1024, 0));
-  const up = uptimeText(s.boot_time);
-  const chips = nodeChips(s);
+
+  const up = fmtUptime(s.boot_time);
+  const ld = loadAvg1(s);
+  const rst = resetInfo(s);
+  const metaBits = [];
+  if (up) metaBits.push(`运行 ${up}`);
+  if (ld !== null) metaBits.push(`Load ${ld.toFixed(2)}`);
+  if (s.server_group) metaBits.push(esc(s.server_group));
 
   return `
   <article class="card node fade-in" data-id="${esc(s.id)}">
     <div class="node-head">
-      <span class="node-flag" title="${esc(s.region || "")}">${flag || "•"}</span>
+      <div class="node-flag">${flag || "•"}</div>
       <div class="node-titles">
         <div class="node-name">${esc(name)}</div>
         <div class="node-sub">${esc(subBits.join(" · ") || s.os || "")}</div>
       </div>
-      <span class="node-state ${online ? "is-on" : "is-off"}"><i></i>${online ? (up ? "运行 " + up : "在线") : "离线"}</span>
+      <span class="node-state ${online ? "is-on" : "is-off"}"><i></i>${online ? "在线" : "离线"}</span>
     </div>
-
-    ${chips ? `<div class="node-chips">${chips}</div>` : ""}
 
     <div class="node-metrics">
       <div class="node-metric">
@@ -449,9 +492,14 @@ function nodeCard(s) {
       </div>
     </div>
 
+    ${metaBits.length ? `<div class="node-meta">${metaBits.join(" · ")}</div>` : ""}
+
     <div class="node-io">
       <span>↑ <b>${speed(s.net_out_speed)}</b></span>
       <span>↓ <b>${speed(s.net_in_speed)}</b></span>
+      <span class="spacer"></span>
+      <span>RAM <b>${memoryMB(s.ram_used)}/${memoryMB(s.ram_total)}</b></span>
+      <span>DSK <b>${bytes((s.disk_used || 0) * 1024 * 1024, 0)}/${bytes((s.disk_total || 0) * 1024 * 1024, 0)}</b></span>
     </div>
 
     ${
@@ -468,11 +516,13 @@ function nodeCard(s) {
             <div class="bar"><i style="width:0%"></i></div>
           </div>`
     }
+    ${rst ? `<div class="traffic-reset">${esc(rst.label)} · 还有 ${rst.days} 天</div>` : ""}
 
     ${pingRows(s)}
 
     <div class="node-foot">
       <span>${esc(priceText(s))}</span>
+      ${s.expire_date ? `<span>到期 ${esc(s.expire_date)}</span>` : ""}
       <span class="spacer"></span>
       ${
         d === null
@@ -483,7 +533,7 @@ function nodeCard(s) {
   </article>`;
 }
 
-function renderNodes() {
+function visibleServers() {
   const kw = state.keyword.trim().toLowerCase();
   let list = state.servers.slice().sort((a, b) => {
     const oa = isOnline(a) ? 0 : 1;
@@ -492,6 +542,9 @@ function renderNodes() {
     return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0);
   });
 
+  if (state.group) {
+    list = list.filter((s) => (s.server_group || "") === state.group);
+  }
   if (kw) {
     list = list.filter((s) =>
       [s.name, s.server_group, s.tags, s.region, s.os]
@@ -501,18 +554,109 @@ function renderNodes() {
         .includes(kw)
     );
   }
+  return list;
+}
 
-  const body = list.length
-    ? list.map(nodeCard).join("")
-    : `<div class="empty">没有匹配的节点</div>`;
+function groupChips() {
+  const groups = [];
+  state.servers.forEach((s) => {
+    const g = s.server_group || "";
+    if (g && !groups.includes(g)) groups.push(g);
+  });
+  if (!groups.length) return "";
+  const chip = (g, label, n) =>
+    `<button type="button" class="chip ${state.group === g ? "is-active" : ""}" data-group="${esc(g)}">${esc(label)}<span class="chip-n">${n}</span></button>`;
+  return `<div class="chips">${chip("", "全部节点", state.servers.length)}${groups
+    .map((g) => chip(g, g, state.servers.filter((s) => (s.server_group || "") === g).length))
+    .join("")}</div>`;
+}
+
+function nodeRow(s) {
+  const online = isOnline(s);
+  const cpu = clampPct(s.cpu);
+  const ramP = clampPct(pct(Number(s.ram_used) || 0, Number(s.ram_total) || 0));
+  const diskP = clampPct(pct(Number(s.disk_used) || 0, Number(s.disk_total) || 0));
+  const d = daysLeft(s.expire_date);
+  const flag = REGION_FLAG(s.region);
+  const sys = state.sys || {};
+  const pingBits = ["ct", "cu", "cm"]
+    .map((k) => {
+      const v = Number(s[`ping_${k}`]) || 0;
+      const lbl = { ct: sys.custom_ct_name || "电信", cu: sys.custom_cu_name || "联通", cm: sys.custom_cm_name || "移动" }[k];
+      return v ? `${esc(lbl)} ${v.toFixed(0)}` : "";
+    })
+    .filter(Boolean)
+    .join(" · ");
 
   return `
-  <div class="section-head">
-    <h2>Nodes</h2>
-    <span class="count">${list.length}/${state.servers.length}</span>
-    <span class="section-line"></span>
-  </div>
-  <div class="nodes">${body}</div>`;
+  <article class="lrow" data-id="${esc(s.id)}">
+    <span class="lrow-dot ${online ? "is-on" : "is-off"}"></span>
+    <span class="lrow-name">${flag || ""} ${esc(shortName(s.name))}</span>
+    <span class="lrow-bars">
+      <span class="lbar"><i style="width:${cpu}%"></i></span><em>${cpu.toFixed(0)}%</em>
+      <span class="lbar is-ram"><i style="width:${ramP}%"></i></span><em>${ramP.toFixed(0)}%</em>
+      <span class="lbar"><i style="width:${diskP}%"></i></span><em>${diskP.toFixed(0)}%</em>
+    </span>
+    <span class="lrow-io num">↑${speed(s.net_out_speed)} ↓${speed(s.net_in_speed)}</span>
+    <span class="lrow-ping num">${esc(pingBits)}</span>
+    <span class="lrow-price">${esc(priceText(s))}</span>
+    ${d === null ? "" : `<span class="pill ${d <= 7 ? "is-bad" : d <= 30 ? "is-warn" : ""}">剩 ${d} 天</span>`}
+  </article>`;
+}
+
+function renderNodes() {
+  const list = visibleServers();
+
+  const body = !list.length
+    ? `<div class="empty">没有匹配的节点</div>`
+    : state.view === "list"
+      ? `<div class="node-list">${list.map(nodeRow).join("")}</div>`
+      : `<div class="nodes">${list.map(nodeCard).join("")}</div>`;
+
+  return `
+  <section id="nodesSection">
+    <div class="section-head">
+      <h2>Nodes</h2>
+      <span class="count">${list.length}/${state.servers.length}</span>
+      ${groupChips()}
+      <span class="section-line"></span>
+      <div class="view-toggle" role="group" aria-label="视图切换">
+        <button type="button" class="vt-btn ${state.view === "card" ? "is-active" : ""}" data-view="card">卡片</button>
+        <button type="button" class="vt-btn ${state.view === "list" ? "is-active" : ""}" data-view="list">列表</button>
+      </div>
+    </div>
+    ${body}
+  </section>`;
+}
+
+function refreshNodesSection() {
+  const old = $("#nodesSection");
+  if (!old) return;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = renderNodes();
+  const fresh = tmp.querySelector("#nodesSection");
+  if (!fresh) return;
+  old.replaceWith(fresh);
+  bindSectionControls();
+  bindNodeClicks();
+}
+
+function bindSectionControls() {
+  document.querySelectorAll(".chip[data-group]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.group = el.dataset.group || "";
+      refreshNodesSection();
+    });
+  });
+  document.querySelectorAll(".vt-btn[data-view]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.view = el.dataset.view === "list" ? "list" : "card";
+      try {
+        localStorage.setItem(VIEW_KEY, state.view);
+      } catch (_) {}
+      refreshNodesSection();
+    });
+  });
 }
 
 function render() {
@@ -551,64 +695,49 @@ function render() {
         </header>
 
         <div class="wrap">
-          ${renderOverview()}
+          ${renderBanner()}
           ${renderNodes()}
+          ${renderFooter()}
         </div>
       </div>
     </div>
 
+    <button class="backtop" id="backTop" type="button" title="回到顶部" aria-label="回到顶部">↑</button>
+
+    <div class="post-overlay" id="postOverlay" role="dialog" aria-modal="true" aria-label="Summer Azure 明信片">
+      <figure class="post-fig">
+        ${postcardArt("post-art")}
+        <figcaption>Summer Azure Postcard · ${esc(state.config?.site_title || "")}</figcaption>
+      </figure>
+    </div>
+
     <div class="sheet-mask" id="sheetMask"></div>
     <aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="节点详情"></aside>
-
-    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="赏图">
-      <div class="lightbox-bar">
-        <span>SUMMER AZURE // ${document.documentElement.dataset.skin === "night" ? "NIGHT" : "DAY"}</span>
-        <span class="spacer"></span>
-        <button class="lightbox-close" id="lightboxClose" type="button">返回监控 · ESC</button>
-      </div>
-      <img id="lightboxImg" src="/assets/postcard-${document.documentElement.dataset.skin === "night" ? "night" : "day"}.svg" alt="盛夏晴空" />
-    </div>
   `;
 
   applySkin(document.documentElement.dataset.skin);
-
-  startClock();
-
-  const postcard = $("#postcard");
-  const openGallery = (e) => {
-    e?.stopPropagation?.();
-    openLightbox();
-  };
-  postcard?.addEventListener("click", openGallery);
-  postcard?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      openLightbox();
-    }
-  });
-  $("#lightboxClose")?.addEventListener("click", closeLightbox);
-  $("#lightbox")?.addEventListener("click", (e) => {
-    if (e.target.id === "lightbox") closeLightbox();
-  });
 
   const search = $("#searchInput");
   if (search) {
     search.addEventListener("input", (e) => {
       state.keyword = e.target.value;
-      const nodesWrap = $(".wrap");
-      if (!nodesWrap) return;
-      const tmp = document.createElement("div");
-      tmp.innerHTML = renderNodes();
-      const old = nodesWrap.querySelector(".section-head");
-      const oldNodes = nodesWrap.querySelector(".nodes");
-      if (old && oldNodes) {
-        const frag = tmp;
-        nodesWrap.replaceChild(frag.querySelector(".section-head"), old);
-        nodesWrap.replaceChild(frag.querySelector(".nodes"), oldNodes);
-        bindNodeClicks();
-      }
+      refreshNodesSection();
     });
   }
+
+  tickClock();
+
+  $("#postcardBtn")?.addEventListener("click", () => {
+    $("#postOverlay")?.classList.add("is-open");
+  });
+  $("#postOverlay")?.addEventListener("click", () => {
+    $("#postOverlay")?.classList.remove("is-open");
+  });
+  $("#backTop")?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  bindSectionControls();
 
   $("#refreshBtn")?.addEventListener("click", (e) => {
     e.currentTarget.style.transform = "rotate(180deg)";
@@ -623,7 +752,6 @@ function render() {
     const cur = document.documentElement.dataset.skin;
     const next = cur === "night" ? "day" : "night";
     applySkin(next);
-    syncPostcard();
     try {
       localStorage.setItem(SKIN_KEY, next);
     } catch (_) {}
@@ -635,7 +763,7 @@ function render() {
 }
 
 function bindNodeClicks() {
-  document.querySelectorAll(".node").forEach((el) => {
+  document.querySelectorAll(".node, .lrow").forEach((el) => {
     el.addEventListener("click", () => openSheet(el.dataset.id));
   });
 }
@@ -706,6 +834,7 @@ function openSheet(id) {
         <div class="kv"><span class="k">价格</span><span class="v">${esc(priceText(s))}</span></div>
         <div class="kv"><span class="k">到期日</span><span class="v">${esc(fmtDate(s.expire_date))}</span></div>
         ${d === null ? "" : `<div class="kv"><span class="k">剩余</span><span class="v" style="color:${d <= 7 ? "var(--coral)" : d <= 30 ? "var(--sun)" : "inherit"}">${d} 天</span></div>`}
+        ${resetInfo(s) ? `<div class="kv"><span class="k">流量重置</span><span class="v">每月 ${esc(resetInfo(s).label.replace("重置", ""))} · 还有 ${resetInfo(s).days} 天</span></div>` : ""}
         <div class="kv"><span class="k">分组</span><span class="v">${esc(s.server_group || "—")}</span></div>
       </div>
 
@@ -721,6 +850,9 @@ function openSheet(id) {
         <div class="kv"><span class="k">Swap</span><span class="v">${memoryMB(s.swap_used)} / ${memoryMB(s.swap_total)}</span></div>
         ${swapP > 0 ? `<div class="bar"><i style="width:${swapP}%"></i></div>` : ""}
         <div class="kv"><span class="k">探针版本</span><span class="v">${esc(s.agent_version || "—")}</span></div>
+        ${fmtUptime(s.boot_time) ? `<div class="kv"><span class="k">运行时长</span><span class="v">${esc(fmtUptime(s.boot_time))}</span></div>` : ""}
+        ${s.ip_v4 ? `<div class="kv"><span class="k">IPv4</span><span class="v">${esc(s.ip_v4)}</span></div>` : ""}
+        ${s.ip_v6 && s.ip_v6 !== "0" ? `<div class="kv"><span class="k">IPv6</span><span class="v">${esc(s.ip_v6)}</span></div>` : ""}
         <div class="kv"><span class="k">最后上报</span><span class="v">${s.last_updated ? new Date(Number(s.last_updated)).toLocaleString("zh-CN", { hour12: false }) : "—"}</span></div>
       </div>
 
@@ -741,58 +873,6 @@ function closeSheet() {
   document.body.style.overflow = "";
 }
 
-/* ---------------- postcard ---------------- */
-
-function postcardSrc() {
-  const skin = document.documentElement.dataset.skin === "night" ? "night" : "day";
-  return `/assets/postcard-${skin}.svg`;
-}
-
-function syncPostcard() {
-  const src = postcardSrc();
-  const a = $("#postcardImg");
-  const b = $("#lightboxImg");
-  if (a) a.src = src;
-  if (b) b.src = src;
-}
-
-let clockTimer = null;
-function startClock() {
-  const el = $("#postcardClock");
-  if (!el) return;
-  const tick = () => {
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-    const ss = String(now.getSeconds()).padStart(2, "0");
-    el.textContent = `${hh}:${mm}:${ss}`;
-  };
-  tick();
-  if (!clockTimer) clockTimer = setInterval(tick, 1000);
-}
-
-function openLightbox() {
-  const box = $("#lightbox");
-  if (!box) return;
-  $("#lightboxImg").src = postcardSrc();
-  box.classList.add("is-open");
-  document.body.style.overflow = "hidden";
-}
-
-function closeLightbox() {
-  $("#lightbox")?.classList.remove("is-open");
-  document.body.style.overflow = "";
-}
-
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  if ($("#lightbox")?.classList.contains("is-open")) {
-    closeLightbox();
-  } else if ($("#sheet")?.classList.contains("is-open")) {
-    closeSheet();
-  }
-});
-
 /* ---------------- loop ---------------- */
 
 async function refresh() {
@@ -811,7 +891,11 @@ async function boot() {
   } catch (e) {
     console.warn("[azure] config failed", e);
   }
+  try {
+    if (localStorage.getItem(VIEW_KEY) === "list") state.view = "list";
+  } catch (_) {}
   initSkin();
+  if (!state.clockTimer) state.clockTimer = setInterval(tickClock, 1000);
   try {
     await loadServers();
   } catch (e) {
