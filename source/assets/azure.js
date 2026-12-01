@@ -20,6 +20,8 @@ const state = {
   clockTimer: null,
   activeId: null,
   fetchedAt: Date.now(),
+  historyCache: {},
+  range: 24,
 };
 
 /* ---------------- utils ---------------- */
@@ -214,6 +216,16 @@ function applySkin(skin) {
     btn.setAttribute("aria-label", skin === "night" ? "切换至盛夏晴空" : "切换至仲夏星夜");
     btn.title = btn.getAttribute("aria-label");
   }
+  swapSkinTexts(document.documentElement.dataset.skin);
+}
+
+function swapSkinTexts(skin) {
+  const night = skin === "night";
+  document.querySelectorAll(".js-skin-brand").forEach((el) => (el.textContent = night ? "CFSM // NIGHT" : "CFSM // AZURE"));
+  document.querySelectorAll(".js-skin-tag").forEach((el) => (el.textContent = night ? "NIGHT // 01" : "AZURE // 01"));
+  document.querySelectorAll(".js-skin-foot").forEach((el) => (el.textContent = night ? "MIDSUMMER NIGHT 01" : "SUMMER AZURE 01"));
+  const t = state.config?.site_title;
+  if (t) document.title = `${t} · ${night ? "Midsummer Night" : "Summer Azure"}`;
 }
 
 function initSkin() {
@@ -253,6 +265,7 @@ async function loadServers() {
 
 /* ---------------- render ---------------- */
 
+
 const WEEKDAY = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -261,7 +274,9 @@ function tickClock() {
   if (!t) return;
   const now = new Date();
   const p2 = (n) => String(n).padStart(2, "0");
-  t.textContent = `${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}`;
+  t.textContent = `${p2(now.getHours())}:${p2(now.getMinutes())}`;
+  const sec = $("#clockSec");
+  if (sec) sec.textContent = p2(now.getSeconds());
   const d = $("#clockDate");
   if (d) d.textContent = `${WEEKDAY[now.getDay()]} · ${MONTHS[now.getMonth()]} ${p2(now.getDate())}`;
 }
@@ -283,28 +298,41 @@ function renderBanner() {
 
   const title = state.config?.site_title || "Server Monitor";
   const skinName = document.documentElement.dataset.skin === "night" ? "仲夏星夜" : "盛夏晴空";
+  const nodesPct = total ? (online / total) * 100 : 0;
 
   return `
   <section class="banner fade-in">
     <article class="card bn-clock">
       <div class="bn-clock-top">
-        <span class="kpi-label">${esc(title)} · Summer Azure</span>
-        <span class="pill ${online === total && total ? "is-ok" : online ? "is-warn" : "is-bad"}">${online}/${total} ONLINE</span>
+        <span class="bn-date"><span class="bn-date-idx">01</span><span class="num" id="clockDate">—</span></span>
+        <span class="bn-site">${esc(title)}</span>
       </div>
-      <div class="bn-clock-time num" id="clockTime">--:--:--</div>
-      <div class="bn-clock-date num" id="clockDate">—</div>
-      <div class="bn-clock-sub">
-        <span class="hud-dot ${online ? "" : "is-off"}"></span>
-        <span>LIVE · ${esc(skinName)}</span>
+      <div class="bn-clock-time num"><span id="clockTime">--:--</span><span class="bn-sec" id="clockSec">--</span></div>
+      <div class="bn-clock-row">
+        <span class="kpi-label">${esc(skinName)}</span>
+        <span class="pill ${online ? "is-ok" : "is-bad"}"><span class="hud-dot ${online ? "" : "is-off"}"></span>LIVE</span>
       </div>
+      <label class="bn-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.5-3.5"></path>
+        </svg>
+        <input id="searchInput" type="search" placeholder="筛选节点名称、地区或标签…" value="${esc(state.keyword)}" />
+        <kbd>/</kbd>
+      </label>
     </article>
 
     <article class="card bn-hud">
       <div class="bn-hud-head">
-        <span class="kpi-label">Matrix HUD</span>
-        <span class="bn-hud-online num">${vcpu} vCPU · ${online}/${total} ONLINE</span>
+        <span class="kpi-label">● Matrix HUD · ${vcpu} vCPU</span>
+        <span class="pill ${online === total && total ? "is-ok" : online ? "is-warn" : "is-bad"}">${online}/${total} ONLINE</span>
       </div>
       <div class="bn-hud-grid">
+        <div class="bn-cell">
+          <span class="kpi-label">NODES</span>
+          <span class="bn-cell-v num">${online}/${total}</span>
+          <div class="bar"><i style="width:${nodesPct}%"></i></div>
+        </div>
         <div class="bn-cell">
           <span class="kpi-label">LIVE IO</span>
           <span class="bn-cell-v num">↑ ${speed(st.globalSpeedOut || 0)}</span>
@@ -315,96 +343,196 @@ function renderBanner() {
           <span class="bn-cell-v num">↑ ${bytes(st.globalNetTx || 0, 1)}</span>
           <span class="bn-cell-v num">↓ ${bytes(st.globalNetRx || 0, 1)}</span>
         </div>
-        <div class="bn-cell">
-          <span class="kpi-label">MEMORY</span>
-          <span class="bn-cell-v num">${memoryMB(ramTotal)}</span>
-        </div>
-        <div class="bn-cell">
-          <span class="kpi-label">STORAGE</span>
-          <span class="bn-cell-v num">${bytes(diskTotal * 1024 * 1024, 0)}</span>
-        </div>
+      </div>
+      <div class="bn-hud-foot">
+        <span>总内存 <b class="num">${memoryMB(ramTotal)}</b></span>
+        <span class="bn-hud-sep">/</span>
+        <span>总存储 <b class="num">${bytes(diskTotal * 1024 * 1024, 0)}</b></span>
       </div>
     </article>
 
     <article class="card bn-post">
       ${postcardArt("bn-post-art")}
-      <div class="bn-post-meta">
-        <span class="bn-post-tag">AZURE//01</span>
-        <span class="bn-post-count num">${online}/${total}</span>
-      </div>
-      <div class="bn-post-foot">
-        <span>Summer Azure Postcard</span>
-        <button class="bn-post-btn" id="postcardBtn" type="button">赏图</button>
-      </div>
+      <div class="bn-post-shade"></div>
+      <span class="bn-post-tag js-skin-tag">AZURE // 01</span>
+      <span class="bn-post-online"><span class="hud-dot ${online ? "" : "is-off"}"></span><span class="num">${online}/${total}</span></span>
+      <button class="bn-post-btn" id="postcardBtn" type="button">⤢ 赏图</button>
     </article>
   </section>`;
 }
 
 function renderFooter() {
-  const total = state.servers.length;
-  const online = state.servers.filter(isOnline).length;
   const title = state.config?.site_title || "Server Monitor";
-  const ver = state.config?.version || "";
   return `
   <footer class="site-foot">
-    <span>${esc(title)} · CFSM MONITOR · SUMMER AZURE</span>
-    <span class="site-foot-r num">${online}/${total} ONLINE${ver ? " · v" + esc(ver) : ""}</span>
-    <span class="site-foot-hint">点击任意节点查看历史负载与 Ping 延迟曲线</span>
+    <span>${esc(title)} · CFSM MONITOR · <span class="js-skin-foot">SUMMER AZURE 01</span></span>
+    <span class="site-foot-r">点击任意节点查看历史负载与 Ping 延迟曲线</span>
   </footer>`;
 }
 
-function pingRows(s, opts = {}) {
+/* ---------------- latency cells (card) ---------------- */
+
+function lineDefs(s) {
   const sys = state.sys || {};
-  const compact = opts.compact !== false;
-  const carriers = [
+  const defs = [
     { key: "ct", label: sys.custom_ct_name || "电信" },
     { key: "cu", label: sys.custom_cu_name || "联通" },
     { key: "cm", label: sys.custom_cm_name || "移动" },
   ];
-  if (sys.custom_bd_name) carriers.push({ key: "bd", label: sys.custom_bd_name });
-
-  const rows = carriers
-    .map(({ key, label }) => {
-      const series = pingSeries(s, key);
-      const last = series.length ? series[series.length - 1] : 0;
-      if (!last) return "";
-      const avg = series.reduce((a, b) => a + b, 0) / series.length;
-      const lossNum = Number(s[`loss_${key}`]) || 0;
-      const warn = last > 220 || lossNum > 5;
-      const trend = series.length > 1 ? last - avg : 0;
-      const arrow = compact && Math.abs(trend) > 5 ? (trend > 0 ? "↗" : "↘") : "";
-      return `
-        <div class="ping-row">
-          <span class="carrier">${esc(label)}</span>
-          ${spark(series, warn)}
-          <span class="ms ${warn ? "is-warn" : ""}">${last.toFixed(0)}<i>ms</i>${arrow}</span>
-          <span class="avg">${series.length > 1 ? "均" + avg.toFixed(0) : ""}</span>
-          <span class="loss ${lossNum > 5 ? "is-warn" : ""}">${lossNum > 0 ? lossNum.toFixed(1) + "%" : "—"}</span>
-        </div>`;
-    })
-    .filter(Boolean);
-
-  const nodeRows = [];
+  if (sys.custom_bd_name) defs.push({ key: "bd", label: sys.custom_bd_name });
   for (let i = 1; i <= 4; i++) {
-    const series = pingSeries(s, `node_${i}`);
-    if (!series.length) continue;
-    const name = sys[`node_${i}_name`] || `Node ${i}`;
-    const last = series[series.length - 1];
-    const avgN = series.reduce((a, b) => a + b, 0) / series.length;
-    const lossN = Number(s[`loss_node_${i}`]) || 0;
-    nodeRows.push(`
-      <div class="ping-row">
-        <span class="carrier">${esc(name)}</span>
-        ${spark(series, last > 220)}
-        <span class="ms ${last > 220 ? "is-warn" : ""}">${last.toFixed(0)}<i>ms</i></span>
-        <span class="avg">${series.length > 1 ? "均" + avgN.toFixed(0) : ""}</span>
-        <span class="loss ${lossN > 5 ? "is-warn" : ""}">${lossN > 0 ? lossN.toFixed(1) + "%" : "—"}</span>
-      </div>`);
+    defs.push({ key: `node_${i}`, label: sys[`node_${i}_name`] || `Node ${i}` });
   }
+  return defs
+    .map((d) => {
+      const series = pingSeries(s, d.key);
+      const last = series.length ? series[series.length - 1] : Number(s[`ping_${d.key}`]) || 0;
+      return { ...d, series, last, loss: Number(s[`loss_${d.key}`]) || 0 };
+    })
+    .filter((d) => d.last > 0);
+}
 
-  const all = rows.concat(nodeRows);
-  if (!all.length) return "";
-  return `<div class="node-ping">${all.join("")}</div>`;
+function lossCls(loss) {
+  if (!loss) return "";
+  return loss > 10 ? "is-red" : "is-amber";
+}
+
+function latencyCells(s) {
+  const lines = lineDefs(s);
+  if (!lines.length) return "";
+  return `<div class="lat-grid">${lines
+    .map(
+      (d) => `
+      <div class="lat-cell">
+        <div class="lat-top"><span class="lat-name">${esc(d.label)}</span><span class="lat-loss ${lossCls(d.loss)}">${d.loss > 0 ? d.loss.toFixed(1) + "%" : "0%"}</span></div>
+        <div class="lat-ms ${d.last >= 200 ? "is-warn" : ""}">${d.last.toFixed(0)}<i>ms</i></div>
+      </div>`
+    )
+    .join("")}</div>`;
+}
+
+/* ---------------- history charts ---------------- */
+
+function chartArea(points, opts = {}) {
+  const h = opts.h || 84;
+  const w = 560;
+  const vals = points.map((p) => p.v).filter((v) => isFinite(v));
+  if (points.length < 2 || !vals.length) return `<div class="chart-empty">暂无数据</div>`;
+  let min = opts.min !== undefined ? opts.min : Math.min(...vals);
+  let max = opts.max !== undefined ? opts.max : Math.max(...vals);
+  if (max - min < (opts.minSpan || 1)) max = min + (opts.minSpan || 1);
+  const t0 = points[0].t;
+  const t1 = points[points.length - 1].t;
+  const span = Math.max(1, t1 - t0);
+  const X = (t) => (((t - t0) / span) * (w - 8) + 4).toFixed(1);
+  const Y = (v) => (h - 6 - ((v - min) / (max - min)) * (h - 16)).toFixed(1);
+  const line = points.map((p, i) => `${i ? "L" : "M"}${X(p.t)},${Y(p.v)}`).join(" ");
+  const area = `${line} L${X(t1)},${h - 2} L${X(t0)},${h - 2} Z`;
+  const fmt = opts.fmt || ((v) => v.toFixed(0));
+  const tf = (t) => {
+    const d = new Date(t);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  return `
+  <svg class="chart" viewBox="0 0 ${w} ${h + 14}" preserveAspectRatio="none" aria-hidden="true">
+    <path class="chart-area" d="${area}"></path>
+    <path class="chart-line" d="${line}"></path>
+  </svg>
+  <div class="chart-axis"><span>${tf(t0)}</span><span class="chart-range">${fmt(min)} – ${fmt(max)}</span><span>${tf(t1)}</span></div>`;
+}
+
+function chartMulti(seriesList, opts = {}) {
+  const h = opts.h || 110;
+  const w = 560;
+  const all = seriesList.flatMap((s) => s.points.map((p) => p.v)).filter((v) => isFinite(v) && v > 0);
+  if (!all.length) return `<div class="chart-empty">暂无数据</div>`;
+  const max = Math.max(...all) * 1.15;
+  const t0 = Math.min(...seriesList.flatMap((s) => (s.points.length ? [s.points[0].t] : [])));
+  const t1 = Math.max(...seriesList.flatMap((s) => (s.points.length ? [s.points[s.points.length - 1].t] : [])));
+  const span = Math.max(1, t1 - t0);
+  const X = (t) => (((t - t0) / span) * (w - 8) + 4).toFixed(1);
+  const Y = (v) => (h - 6 - (v / max) * (h - 16)).toFixed(1);
+  const paths = seriesList
+    .map((s) => {
+      let d = "";
+      let pen = false;
+      for (const p of s.points) {
+        if (!(p.v > 0)) {
+          pen = false;
+          continue;
+        }
+        d += `${pen ? "L" : "M"}${X(p.t)},${Y(p.v)} `;
+        pen = true;
+      }
+      return d.trim() ? `<path class="chart-ml" style="stroke:${s.color}" d="${d}"></path>` : "";
+    })
+    .join("");
+  const tf = (t) => {
+    const d = new Date(t);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  return `
+  <svg class="chart" viewBox="0 0 ${w} ${h + 14}" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
+  <div class="chart-axis"><span>${tf(t0)}</span><span class="chart-range">0 – ${max.toFixed(0)} ms</span><span>${tf(t1)}</span></div>`;
+}
+
+const LINE_COLORS = {
+  ct: "#1a7cf2",
+  cu: "#28c5c8",
+  cm: "#f59e0b",
+  bd: "#8b5cf6",
+  node_1: "#ff4d79",
+  node_2: "#0fb893",
+  node_3: "#64748b",
+  node_4: "#d97706",
+};
+
+async function loadHistory(id) {
+  if (state.historyCache[id]) return state.historyCache[id];
+  const res = await fetch(`/api/history/all?id=${encodeURIComponent(id)}`, {
+    headers: { accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("history " + res.status);
+  const arr = await res.json();
+  state.historyCache[id] = Array.isArray(arr) ? arr : [];
+  return state.historyCache[id];
+}
+
+function rangeFilter(points, hours) {
+  if (!points.length) return points;
+  const t1 = points[points.length - 1].timestamp;
+  const cutoff = t1 - hours * 3600 * 1000;
+  return points.filter((p) => p.timestamp >= cutoff);
+}
+
+function specText(s) {
+  const bits = [];
+  if (s.cpu_cores) bits.push(`${s.cpu_cores}C`);
+  if (s.ram_total) bits.push(memoryMB(s.ram_total));
+  if (s.disk_total) bits.push(bytes(s.disk_total * 1024 * 1024, 0));
+  return bits.join(" · ");
+}
+
+function tagRow(s, d) {
+  const tags = String(s.tags || "")
+    .split(/[,，、\s]+/)
+    .filter(Boolean);
+  const parts = tags.map((t) => `<span class="tag">${esc(t)}</span>`);
+  if (s.price) parts.push(`<span class="tag">${esc(priceText(s))}</span>`);
+  if (d !== null && d !== undefined) {
+    parts.push(`<span class="tag ${d <= 30 ? "is-warn" : ""}">剩${d}天</span>`);
+  }
+  return parts.length ? `<div class="tagrow">${parts.join("")}</div>` : "";
+}
+
+function metricRow(label, valPct, cls = "") {
+  const v = clampPct(valPct);
+  return `
+    <div class="nm">
+      <div class="nm-top"><span class="lbl">${label}</span><b class="num">${v.toFixed(0)}%</b></div>
+      <div class="bar ${cls}"><i style="width:${v}%"></i></div>
+    </div>`;
 }
 
 function nodeCard(s) {
@@ -420,86 +548,46 @@ function nodeCard(s) {
   const d = daysLeft(s.expire_date);
   const flag = REGION_FLAG(s.region);
   const name = shortName(s.name);
-  const subBits = [];
-  if (s.cpu_cores) subBits.push(`${s.cpu_cores}C`);
-  if (s.ram_total) subBits.push(memoryMB(s.ram_total));
-  if (s.disk_total) subBits.push(bytes(s.disk_total * 1024 * 1024, 0));
-
   const up = fmtUptime(s.boot_time);
-  const ld = loadAvg1(s);
   const rst = resetInfo(s);
-  const metaBits = [];
-  if (up) metaBits.push(`运行 ${up}`);
-  if (ld !== null) metaBits.push(`Load ${ld.toFixed(2)}`);
-  if (s.server_group) metaBits.push(esc(s.server_group));
 
   return `
   <article class="card node fade-in" data-id="${esc(s.id)}">
     <div class="node-head">
-      <div class="node-flag">${flag || "•"}</div>
-      <div class="node-titles">
-        <div class="node-name">${esc(name)}</div>
-        <div class="node-sub">${esc(subBits.join(" · ") || s.os || "")}</div>
-      </div>
-      <span class="node-state ${online ? "is-on" : "is-off"}"><i></i>${online ? "在线" : "离线"}</span>
+      <span class="node-flag-emoji">${flag || "🌐"}</span>
+      <span class="node-name">${esc(name)}</span>
+      <span class="spacer"></span>
+      ${
+        online
+          ? `<span class="pill is-plain"><span class="dot-on"></span>${esc(up || "在线")}</span>`
+          : `<span class="pill is-off-pill">离线</span>`
+      }
     </div>
+
+    <div class="node-sub">${esc(specText(s) || s.os || "")}</div>
+
+    ${tagRow(s, d)}
 
     <div class="node-metrics">
-      <div class="node-metric">
-        <span class="lbl">CPU</span>
-        <div class="bar"><i style="width:${cpu}%"></i></div>
-        <span class="val">${cpu.toFixed(0)}%</span>
-      </div>
-      <div class="node-metric">
-        <span class="lbl">RAM</span>
-        <div class="bar is-ram"><i style="width:${ramP}%"></i></div>
-        <span class="val">${ramP.toFixed(0)}%</span>
-      </div>
-      <div class="node-metric">
-        <span class="lbl">DSK</span>
-        <div class="bar ${diskP > 85 ? "is-warn" : ""}"><i style="width:${diskP}%"></i></div>
-        <span class="val">${diskP.toFixed(0)}%</span>
-      </div>
+      ${metricRow("CPU", cpu)}
+      ${metricRow("RAM", ramP, "is-ram")}
+      ${metricRow("DSK", diskP, diskP > 85 ? "is-warn" : "")}
     </div>
-
-    ${metaBits.length ? `<div class="node-meta">${metaBits.join(" · ")}</div>` : ""}
 
     <div class="node-io">
       <span>↑ <b>${speed(s.net_out_speed)}</b></span>
       <span>↓ <b>${speed(s.net_in_speed)}</b></span>
-      <span class="spacer"></span>
-      <span>RAM <b>${memoryMB(s.ram_used)}/${memoryMB(s.ram_total)}</b></span>
-      <span>DSK <b>${bytes((s.disk_used || 0) * 1024 * 1024, 0)}/${bytes((s.disk_total || 0) * 1024 * 1024, 0)}</b></span>
     </div>
 
-    ${
-      limit
-        ? `<div class="node-traffic">
-            <div class="traffic-top">
-              <span>${bytes(used)} / ${esc(limitLabel(limit))}</span>
-              <b>${trafficP.toFixed(0)}%</b>
-            </div>
-            <div class="bar ${trafficP > 85 ? "is-warn" : ""}"><i style="width:${trafficP}%"></i></div>
-          </div>`
-        : `<div class="node-traffic">
-            <div class="traffic-top"><span>本月 ${bytes(used)}</span><b>不限</b></div>
-            <div class="bar"><i style="width:0%"></i></div>
-          </div>`
-    }
-    ${rst ? `<div class="traffic-reset">${esc(rst.label)} · 还有 ${rst.days} 天</div>` : ""}
-
-    ${pingRows(s)}
-
-    <div class="node-foot">
-      <span>${esc(priceText(s))}</span>
-      ${s.expire_date ? `<span>到期 ${esc(s.expire_date)}</span>` : ""}
-      <span class="spacer"></span>
-      ${
-        d === null
-          ? ""
-          : `<span class="pill ${d <= 7 ? "is-bad" : d <= 30 ? "is-warn" : ""}">剩 ${d} 天</span>`
-      }
+    <div class="node-traffic">
+      <div class="traffic-top">
+        <span>${limit ? `${bytes(used)} / ${esc(limitLabel(limit))} (${trafficP.toFixed(0)}%)` : `本月 ${bytes(used)} · 不限`}</span>
+        ${rst ? `<span class="traffic-reset-inline">${esc(rst.label)}·${rst.days}d</span>` : ""}
+      </div>
+      <div class="bar ${trafficP > 85 ? "is-warn" : ""}"><i style="width:${trafficP}%"></i></div>
     </div>
+
+    ${latencyCells(s)}
   </article>`;
 }
 
@@ -541,6 +629,7 @@ function groupChips() {
     .join("")}</div>`;
 }
 
+
 function nodeRow(s) {
   const online = isOnline(s);
   const cpu = clampPct(s.cpu);
@@ -548,52 +637,72 @@ function nodeRow(s) {
   const diskP = clampPct(pct(Number(s.disk_used) || 0, Number(s.disk_total) || 0));
   const d = daysLeft(s.expire_date);
   const flag = REGION_FLAG(s.region);
-  const sys = state.sys || {};
-  const pingBits = ["ct", "cu", "cm"]
-    .map((k) => {
-      const v = Number(s[`ping_${k}`]) || 0;
-      const lbl = { ct: sys.custom_ct_name || "电信", cu: sys.custom_cu_name || "联通", cm: sys.custom_cm_name || "移动" }[k];
-      return v ? `${esc(lbl)} ${v.toFixed(0)}` : "";
-    })
-    .filter(Boolean)
-    .join(" · ");
+  const limit = parseLimit(s.traffic_limit);
+  const used = (Number(s.net_rx_monthly) || 0) + (Number(s.net_tx_monthly) || 0);
+  const trafficP = limit ? clampPct((used / limit) * 100) : 0;
+
+  const barCell = (v, cls = "") => `
+    <span class="lt-cell lt-bar-cell">
+      <b class="num">${clampPct(v).toFixed(0)}%</b>
+      <span class="lbar ${cls}"><i style="width:${clampPct(v)}%"></i></span>
+    </span>`;
+
+  const latLines = lineDefs(s)
+    .slice(0, 2)
+    .map(
+      (l) =>
+        `<div>${esc(l.label)} <b class="num">${l.last.toFixed(0)}ms</b>${l.loss > 0 ? ` <span class="lat-loss ${lossCls(l.loss)}">${l.loss.toFixed(1)}%</span>` : ""}</div>`
+    )
+    .join("");
 
   return `
   <article class="lrow" data-id="${esc(s.id)}">
-    <span class="lrow-dot ${online ? "is-on" : "is-off"}"></span>
-    <span class="lrow-name">${flag || ""} ${esc(shortName(s.name))}</span>
-    <span class="lrow-bars">
-      <span class="lbar"><i style="width:${cpu}%"></i></span><em>${cpu.toFixed(0)}%</em>
-      <span class="lbar is-ram"><i style="width:${ramP}%"></i></span><em>${ramP.toFixed(0)}%</em>
-      <span class="lbar"><i style="width:${diskP}%"></i></span><em>${diskP.toFixed(0)}%</em>
+    <span class="lt-cell lt-name">
+      <span class="lt-name-main">${flag || "🌐"} ${esc(shortName(s.name))}</span>
+      <span class="lt-name-sub">${esc(specText(s))}</span>
     </span>
-    <span class="lrow-io num">↑${speed(s.net_out_speed)} ↓${speed(s.net_in_speed)}</span>
-    <span class="lrow-ping num">${esc(pingBits)}</span>
-    <span class="lrow-price">${esc(priceText(s))}</span>
-    ${d === null ? "" : `<span class="pill ${d <= 7 ? "is-bad" : d <= 30 ? "is-warn" : ""}">剩 ${d} 天</span>`}
+    ${barCell(cpu)}
+    ${barCell(ramP, "is-ram")}
+    ${barCell(diskP)}
+    <span class="lt-cell lt-io num"><div>↑ ${speed(s.net_out_speed)}</div><div>↓ ${speed(s.net_in_speed)}</div></span>
+    <span class="lt-cell lt-traffic num">${limit ? `${bytes(used)} / ${esc(limitLabel(limit))} (${trafficP.toFixed(0)}%)` : `本月 ${bytes(used)}`}</span>
+    <span class="lt-cell lt-exp">
+      <div class="num">${esc(s.expire_date || "—")}</div>
+      ${d === null ? "" : `<div class="${d <= 30 ? "lt-days-warn" : ""}">剩${d}天</div>`}
+    </span>
+    <span class="lt-cell lt-lat">${latLines || "—"}</span>
+    <span class="lt-cell lt-state ${online ? "is-on" : "is-off"}">● ${online ? "在线" : "离线"}</span>
   </article>`;
 }
 
 function renderNodes() {
   const list = visibleServers();
+  const onlineInList = list.filter(isOnline).length;
+  const groupIdx = String((state.group ? state.servers.findIndex((x) => (x.server_group || "") === state.group) : 0) + 1).padStart(2, "0");
 
   const body = !list.length
     ? `<div class="empty">没有匹配的节点</div>`
     : state.view === "list"
-      ? `<div class="node-list">${list.map(nodeRow).join("")}</div>`
+      ? `<div class="ltable">
+           <div class="lrow lhead"><span>节点</span><span>CPU</span><span>内存</span><span>存储</span><span>实时速率</span><span>累计流量</span><span>续费 / 到期</span><span>延迟</span><span>在线</span></div>
+           ${list.map(nodeRow).join("")}
+         </div>`
       : `<div class="nodes">${list.map(nodeCard).join("")}</div>`;
 
   return `
   <section id="nodesSection">
-    <div class="section-head">
-      <h2>Nodes</h2>
-      <span class="count">${list.length}/${state.servers.length}</span>
+    <div class="section-head toolbar">
       ${groupChips()}
       <span class="section-line"></span>
       <div class="view-toggle" role="group" aria-label="视图切换">
         <button type="button" class="vt-btn ${state.view === "card" ? "is-active" : ""}" data-view="card">卡片</button>
         <button type="button" class="vt-btn ${state.view === "list" ? "is-active" : ""}" data-view="list">列表</button>
       </div>
+    </div>
+    <div class="group-sub">
+      <span class="gs-idx">${groupIdx}</span>
+      <span class="gs-name">${esc(state.group || "全部节点")}</span>
+      <span class="gs-online num">${onlineInList}/${list.length} ONLINE</span>
     </div>
     ${body}
   </section>`;
@@ -629,14 +738,22 @@ function bindSectionControls() {
   });
 }
 
+
 function render() {
   const app = $("#app");
   if (!app) return;
+
+  const activeEl = document.activeElement;
+  const searchWasFocused = activeEl && activeEl.id === "searchInput";
+  const caret = searchWasFocused ? activeEl.selectionStart : null;
+  const modalScroll = $("#modalBody")?.scrollTop || 0;
+
   app.className = "";
   app.innerHTML = `
     <div class="shell">
       <aside class="rail">
-        <div class="rail-logo">${esc(String(state.servers.length).padStart(2, "0"))}</div>
+        <button class="rail-logo" id="railTop" title="回到顶部" aria-label="回到顶部">${esc(String(state.servers.length).padStart(2, "0"))}</button>
+        <div class="rail-brand js-skin-brand">CFSM // AZURE</div>
         <div class="rail-spacer"></div>
         <button class="rail-btn" id="refreshBtn" title="刷新数据" aria-label="刷新数据">⟳</button>
         <button class="rail-btn" id="skinBtn" title="切换皮肤" aria-label="切换皮肤">🌙</button>
@@ -644,26 +761,6 @@ function render() {
       </aside>
 
       <div class="main">
-        <header class="topbar">
-          <div class="brand">
-            <span class="brand-idx">AZURE</span>
-            <span class="brand-name">${esc(state.config?.site_title || "Server Monitor")}</span>
-          </div>
-          <label class="topbar-search">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="7"></circle>
-              <path d="m20 20-3.5-3.5"></path>
-            </svg>
-            <input id="searchInput" type="search" placeholder="筛选节点名称、地区或标签…" value="${esc(state.keyword)}" />
-          </label>
-          <div class="topbar-right">
-            <div class="hud">
-              <span class="hud-dot ${state.servers.some(isOnline) ? "" : "is-off"}"></span>
-              <span><b>${state.servers.filter(isOnline).length}</b>/${state.servers.length}</span>
-            </div>
-          </div>
-        </header>
-
         <div class="wrap">
           ${renderBanner()}
           ${renderNodes()}
@@ -671,8 +768,6 @@ function render() {
         </div>
       </div>
     </div>
-
-    <button class="backtop" id="backTop" type="button" title="回到顶部" aria-label="回到顶部">↑</button>
 
     <div class="post-overlay" id="postOverlay" role="dialog" aria-modal="true" aria-label="Summer Azure 明信片">
       <figure class="post-fig">
@@ -682,10 +777,11 @@ function render() {
     </div>
 
     <div class="sheet-mask" id="sheetMask"></div>
-    <aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="节点详情"></aside>
+    <aside class="modal" id="sheet" role="dialog" aria-modal="true" aria-label="节点详情"></aside>
   `;
 
   applySkin(document.documentElement.dataset.skin);
+  tickClock();
 
   const search = $("#searchInput");
   if (search) {
@@ -693,9 +789,17 @@ function render() {
       state.keyword = e.target.value;
       refreshNodesSection();
     });
+    if (searchWasFocused) {
+      search.focus();
+      try {
+        search.setSelectionRange(caret, caret);
+      } catch (_) {}
+    }
   }
 
-  tickClock();
+  $("#railTop")?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 
   $("#postcardBtn")?.addEventListener("click", () => {
     $("#postOverlay")?.classList.add("is-open");
@@ -703,11 +807,6 @@ function render() {
   $("#postOverlay")?.addEventListener("click", () => {
     $("#postOverlay")?.classList.remove("is-open");
   });
-  $("#backTop")?.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
-
-  bindSectionControls();
 
   $("#refreshBtn")?.addEventListener("click", (e) => {
     e.currentTarget.style.transform = "rotate(180deg)";
@@ -725,11 +824,18 @@ function render() {
     try {
       localStorage.setItem(SKIN_KEY, next);
     } catch (_) {}
+    render();
   });
 
   $("#sheetMask")?.addEventListener("click", closeSheet);
 
+  bindSectionControls();
   bindNodeClicks();
+
+  if (state.activeId) {
+    const mb = $("#modalBody");
+    if (mb) mb.scrollTop = modalScroll;
+  }
 }
 
 function bindNodeClicks() {
@@ -740,10 +846,13 @@ function bindNodeClicks() {
 
 /* ---------------- detail sheet ---------------- */
 
+
 function openSheet(id) {
   const s = state.servers.find((x) => x.id === id);
   if (!s) return;
   state.activeId = id;
+
+  const prevScroll = $("#modalBody")?.scrollTop || 0;
 
   const online = isOnline(s);
   const ramP = clampPct(pct(Number(s.ram_used) || 0, Number(s.ram_total) || 0));
@@ -754,36 +863,60 @@ function openSheet(id) {
   const limit = parseLimit(s.traffic_limit);
   const used = (Number(s.net_rx_monthly) || 0) + (Number(s.net_tx_monthly) || 0);
   const trafficP = limit ? clampPct((used / limit) * 100) : 0;
+  const flag = REGION_FLAG(s.region);
+  const up = fmtUptime(s.boot_time);
+  const rst = resetInfo(s);
+  const ld = loadAvg1(s);
 
   const sheet = $("#sheet");
   sheet.innerHTML = `
     <div class="sheet-head">
+      <span class="node-flag-emoji">${flag || "🌐"}</span>
       <h3>${esc(shortName(s.name))}</h3>
-      <span class="node-state ${online ? "is-on" : "is-off"}"><i></i>${online ? "在线" : "离线"}</span>
+      ${
+        online
+          ? `<span class="pill is-plain"><span class="dot-on"></span>${esc(up || "在线")}</span>`
+          : `<span class="pill is-off-pill">离线</span>`
+      }
       <button class="sheet-close" id="sheetClose" aria-label="关闭详情">✕</button>
     </div>
-    <div class="sheet-body">
-      <div class="mini-grid">
+    <div class="sheet-body" id="modalBody">
+      <div class="node-sub">${esc(specText(s) || s.os || "")}</div>
+      ${tagRow(s, d)}
+
+      <div class="mini-grid mini-grid4">
         <div class="mini">
-          <span class="kpi-label">CPU</span>
-          <span class="v num">${clampPct(s.cpu).toFixed(1)}%</span>
-          <div class="bar"><i style="width:${clampPct(s.cpu)}%"></i></div>
+          <span class="kpi-label">负载 LOAD</span>
+          <span class="v num">${ld !== null ? ld.toFixed(2) : "—"}</span>
+          <span class="mini-sub num">${esc(s.load_avg || "")}</span>
         </div>
         <div class="mini">
-          <span class="kpi-label">LOAD AVG</span>
-          <span class="v num" style="font-size:12px">${esc(s.load_avg || "—")}</span>
-        </div>
-        <div class="mini">
-          <span class="kpi-label">RAM</span>
+          <span class="kpi-label">内存 RAM</span>
           <span class="v num" style="font-size:13px">${memoryMB(s.ram_used)} / ${memoryMB(s.ram_total)}</span>
           <div class="bar is-ram"><i style="width:${ramP}%"></i></div>
         </div>
         <div class="mini">
-          <span class="kpi-label">DISK</span>
+          <span class="kpi-label">存储 DISK</span>
           <span class="v num" style="font-size:13px">${bytes((s.disk_used || 0) * 1024 * 1024, 0)} / ${bytes((s.disk_total || 0) * 1024 * 1024, 0)}</span>
           <div class="bar ${diskP > 85 ? "is-warn" : ""}"><i style="width:${diskP}%"></i></div>
         </div>
+        <div class="mini">
+          <span class="kpi-label">本月流量</span>
+          <span class="v num" style="font-size:13px">${bytes(used)}${limit ? " / " + esc(limitLabel(limit)) : ""}</span>
+          ${limit ? `<div class="bar ${trafficP > 85 ? "is-warn" : ""}"><i style="width:${trafficP}%"></i></div>` : `<span class="mini-sub">不限量</span>`}
+        </div>
       </div>
+      ${rst ? `<div class="modal-note">每月 ${Number(s.reset_day)} 日重置流量（距下次重置 ${rst.days} 天）</div>` : ""}
+
+      <div class="range-row">
+        <span class="kpi-label">历史曲线</span>
+        <div class="range-switch" role="group" aria-label="时间范围">
+          ${[1, 6, 12, 24]
+            .map((h) => `<button type="button" class="rs-btn ${state.range === h ? "is-active" : ""}" data-range="${h}">${h}小时</button>`)
+            .join("")}
+        </div>
+      </div>
+      <div id="histZone"><div class="hist-loading">加载历史数据…</div></div>
 
       <div class="sheet-block">
         <span class="kpi-label">NETWORK</span>
@@ -791,12 +924,6 @@ function openSheet(id) {
         <div class="kv"><span class="k">实时下行</span><span class="v">${speed(s.net_in_speed)}</span></div>
         <div class="kv"><span class="k">累计上行</span><span class="v">${bytes(s.net_tx)}</span></div>
         <div class="kv"><span class="k">累计下行</span><span class="v">${bytes(s.net_rx)}</span></div>
-        <div class="kv"><span class="k">本月流量</span><span class="v">${bytes(used)}${limit ? " / " + esc(limitLabel(limit)) : ""}</span></div>
-        ${
-          limit
-            ? `<div class="bar ${trafficP > 85 ? "is-warn" : ""}" style="margin-top:2px"><i style="width:${trafficP}%"></i></div>`
-            : ""
-        }
       </div>
 
       <div class="sheet-block">
@@ -804,7 +931,6 @@ function openSheet(id) {
         <div class="kv"><span class="k">价格</span><span class="v">${esc(priceText(s))}</span></div>
         <div class="kv"><span class="k">到期日</span><span class="v">${esc(fmtDate(s.expire_date))}</span></div>
         ${d === null ? "" : `<div class="kv"><span class="k">剩余</span><span class="v" style="color:${d <= 7 ? "var(--coral)" : d <= 30 ? "var(--sun)" : "inherit"}">${d} 天</span></div>`}
-        ${resetInfo(s) ? `<div class="kv"><span class="k">流量重置</span><span class="v">每月 ${esc(resetInfo(s).label.replace("重置", ""))} · 还有 ${resetInfo(s).days} 天</span></div>` : ""}
         <div class="kv"><span class="k">分组</span><span class="v">${esc(s.server_group || "—")}</span></div>
       </div>
 
@@ -820,20 +946,107 @@ function openSheet(id) {
         <div class="kv"><span class="k">Swap</span><span class="v">${memoryMB(s.swap_used)} / ${memoryMB(s.swap_total)}</span></div>
         ${swapP > 0 ? `<div class="bar"><i style="width:${swapP}%"></i></div>` : ""}
         <div class="kv"><span class="k">探针版本</span><span class="v">${esc(s.agent_version || "—")}</span></div>
-        ${fmtUptime(s.boot_time) ? `<div class="kv"><span class="k">运行时长</span><span class="v">${esc(fmtUptime(s.boot_time))}</span></div>` : ""}
+        ${up ? `<div class="kv"><span class="k">运行时长</span><span class="v">${esc(up)}</span></div>` : ""}
         ${s.ip_v4 ? `<div class="kv"><span class="k">IPv4</span><span class="v">${esc(s.ip_v4)}</span></div>` : ""}
         ${s.ip_v6 && s.ip_v6 !== "0" ? `<div class="kv"><span class="k">IPv6</span><span class="v">${esc(s.ip_v6)}</span></div>` : ""}
         <div class="kv"><span class="k">最后上报</span><span class="v">${s.last_updated ? new Date(Number(s.last_updated)).toLocaleString("zh-CN", { hour12: false }) : "—"}</span></div>
       </div>
-
-      ${pingRows(s) ? `<div class="sheet-block"><span class="kpi-label">LATENCY</span>${pingRows(s)}</div>` : ""}
     </div>
   `;
 
   $("#sheetClose")?.addEventListener("click", closeSheet);
+  sheet.querySelectorAll(".rs-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.range = Number(b.dataset.range) || 24;
+      sheet.querySelectorAll(".rs-btn").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderHistoryInto(s);
+    });
+  });
   $("#sheetMask")?.classList.add("is-open");
   sheet?.classList.add("is-open");
   document.body.style.overflow = "hidden";
+
+  const mb = $("#modalBody");
+  if (mb) mb.scrollTop = prevScroll;
+
+  renderHistoryInto(s);
+}
+
+function renderHistoryInto(s) {
+  const zone = $("#histZone");
+  if (!zone) return;
+  loadHistory(s.id)
+    .then((all) => {
+      if (state.activeId !== s.id) return;
+      const zone2 = $("#histZone");
+      if (!zone2) return;
+      const pts = rangeFilter(all, state.range);
+      if (!pts.length) {
+        zone2.innerHTML = `<div class="hist-loading">该时间范围内暂无历史数据</div>`;
+        return;
+      }
+
+      const loadPts = pts.map((p) => ({
+        t: p.timestamp,
+        v: parseFloat(String(p.load_avg || "").trim().split(/\s+/)[0]) || 0,
+      }));
+      const ramPts = pts.map((p) => ({ t: p.timestamp, v: Number(p.ram_used) || 0 }));
+
+      const defs = lineDefs(s);
+      const pingSeriesList = defs.map((def) => ({
+        label: def.label,
+        color: LINE_COLORS[def.key] || "#64748b",
+        points: pts.map((p) => ({ t: p.timestamp, v: Number(p[`ping_${def.key}`]) || 0 })),
+      }));
+      const legend = pingSeriesList
+        .map((ps) => {
+          const lastV = [...ps.points].reverse().find((p) => p.v > 0);
+          return `<span class="legend-item"><i style="background:${ps.color}"></i>${esc(ps.label)} ${lastV ? lastV.v.toFixed(0) + "ms" : "—"}</span>`;
+        })
+        .join("");
+
+      const stats = defs
+        .map((def) => {
+          const vals = pts.map((p) => Number(p[`ping_${def.key}`]) || 0).filter((v) => v > 0);
+          const losses = pts.map((p) => Number(p[`loss_${def.key}`]) || 0);
+          if (!vals.length) {
+            return `<div class="pstat is-down"><span class="pstat-name">${esc(def.label)}</span><span class="pstat-cur">不通</span></div>`;
+          }
+          const cur = vals[vals.length - 1];
+          const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+          const lossAvg = losses.length ? losses.reduce((a, b) => a + b, 0) / losses.length : 0;
+          return `
+          <div class="pstat">
+            <span class="pstat-name">${esc(def.label)}</span>
+            <span class="pstat-cur num">${cur.toFixed(0)}ms</span>
+            <span class="pstat-sub num">均 ${avg.toFixed(0)}ms · 丢包 <span class="${lossCls(lossAvg)}">${lossAvg.toFixed(1)}%</span></span>
+          </div>`;
+        })
+        .join("");
+
+      zone2.innerHTML = `
+        <div class="chart-card">
+          <span class="kpi-label">历史负载曲线</span>
+          ${chartArea(loadPts, { fmt: (v) => v.toFixed(2), minSpan: 0.1 })}
+        </div>
+        <div class="chart-card">
+          <span class="kpi-label">历史内存使用曲线</span>
+          ${chartArea(ramPts, { fmt: (v) => memoryMB(v) })}
+        </div>
+        <div class="chart-card">
+          <span class="kpi-label">Ping 延迟曲线</span>
+          ${chartMulti(pingSeriesList)}
+          <div class="legend">${legend}</div>
+        </div>
+        <div class="chart-card">
+          <span class="kpi-label">Ping 统计（近 ${state.range} 小时）</span>
+          <div class="pstat-grid">${stats}</div>
+        </div>`;
+    })
+    .catch((e) => {
+      const zone2 = $("#histZone");
+      if (zone2) zone2.innerHTML = `<div class="hist-loading">历史数据加载失败（${esc(e.message || e)}）</div>`;
+    });
 }
 
 function closeSheet() {
@@ -842,8 +1055,6 @@ function closeSheet() {
   $("#sheet")?.classList.remove("is-open");
   document.body.style.overflow = "";
 }
-
-/* ---------------- loop ---------------- */
 
 async function refresh() {
   try {
@@ -866,6 +1077,13 @@ async function boot() {
   } catch (_) {}
   initSkin();
   if (!state.clockTimer) state.clockTimer = setInterval(tickClock, 1000);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) {
+      e.preventDefault();
+      $("#searchInput")?.focus();
+    }
+    if (e.key === "Escape") closeSheet();
+  });
   try {
     await loadServers();
   } catch (e) {
