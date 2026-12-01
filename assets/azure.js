@@ -330,7 +330,7 @@ function renderBanner() {
       <div class="bn-hud-grid">
         <div class="bn-cell">
           <span class="kpi-label">NODES</span>
-          <span class="bn-cell-v num">${online}/${total}</span>
+          <span class="bn-cell-v bn-cell-big num">${online}/${total}</span>
           <div class="bar"><i style="width:${nodesPct}%"></i></div>
         </div>
         <div class="bn-cell">
@@ -394,7 +394,14 @@ function lineDefs(s) {
 
 function lossCls(loss) {
   if (!loss) return "is-ok";
-  return loss > 10 ? "is-red" : "is-amber";
+  return loss >= 10 ? "is-red" : "is-amber";
+}
+
+function fmtLoss(loss) {
+  if (!loss || loss <= 0) return "0%";
+  if (loss >= 100) return "100%";
+  if (loss >= 10) return `${Math.round(loss)}%`;
+  return `${Number(loss.toFixed(1))}%`;
 }
 
 function latencyCells(s) {
@@ -404,8 +411,8 @@ function latencyCells(s) {
     .map(
       (d) => `
       <div class="lat-cell">
-        <div class="lat-top"><span class="lat-name">${esc(d.label)}</span><span class="lat-loss ${lossCls(d.loss)}">${d.loss > 0 ? d.loss.toFixed(1) + "%" : "0%"}</span></div>
-        <div class="lat-ms ${d.last >= 200 ? "is-warn" : ""}">${d.last.toFixed(0)}<i>ms</i></div>
+        <div class="lat-top"><span class="lat-name">${esc(d.label)}</span><span class="lat-loss ${lossCls(d.loss)}">${fmtLoss(d.loss)}</span></div>
+        <div class="lat-ms">${d.last.toFixed(0)}<i>ms</i></div>
       </div>`
     )
     .join("")}</div>`;
@@ -651,7 +658,7 @@ function nodeRow(s) {
     .slice(0, 2)
     .map(
       (l) =>
-        `<div>${esc(l.label)} <b class="num">${l.last.toFixed(0)}ms</b>${l.loss > 0 ? ` <span class="lat-loss ${lossCls(l.loss)}">${l.loss.toFixed(1)}%</span>` : ""}</div>`
+        `<div>${esc(l.label)} <b class="num">${l.last.toFixed(0)}ms</b>${l.loss > 0 ? ` <span class="lat-loss ${lossCls(l.loss)}">${fmtLoss(l.loss)}</span>` : ""}</div>`
     )
     .join("");
 
@@ -1019,7 +1026,7 @@ function renderHistoryInto(s) {
           <div class="pstat">
             <span class="pstat-name">${esc(def.label)}</span>
             <span class="pstat-cur num">${cur.toFixed(0)}ms</span>
-            <span class="pstat-sub num">均 ${avg.toFixed(0)}ms · 丢包 <span class="${lossCls(lossAvg)}">${lossAvg.toFixed(1)}%</span></span>
+            <span class="pstat-sub num">均 ${avg.toFixed(0)}ms · 丢包 <span class="${lossCls(lossAvg)}">${fmtLoss(lossAvg)}</span></span>
           </div>`;
         })
         .join("");
