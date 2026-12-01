@@ -2299,3 +2299,74 @@ body {
 .lt-cell {
   line-height: 1.45;
 }
+
+/* ============ v3.2: 数据文本改用无衬线（iOS 上等宽字体数字间距过大） ============ */
+.num,
+.bn-cell-v,
+.bn-clock-time,
+.bn-sec,
+.lat-ms,
+.pstat-cur,
+.traffic-top,
+.node-io,
+.lt-cell,
+.mini .v,
+.pill,
+.chart-axis,
+.bn-date,
+.post-fig figcaption {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+}
+.gs-online {
+  font-family: var(--font-sans);
+  letter-spacing: 0.03em;
+}
+.bn-clock-time {
+  font-weight: 800;
+}
+
+/* ============ v3.2b: 对齐参考站细节 ============ */
+/* 丢包 0% 显示绿色 */
+.lat-loss.is-ok,
+.pstat-sub .is-ok {
+  color: var(--leaf);
+  font-weight: 600;
+}
+/* 延迟数字与速率改用青色（与参考站一致） */
+.lat-ms {
+  color: var(--miku-deep);
+}
+.node-io b {
+  color: var(--miku-deep);
+}
+[data-skin="night"] .node-io b {
+  color: var(--miku);
+}
+/* 分组标题：大号半透明序号 + 粗体组名 + 右侧 ONLINE 胶囊 */
+.group-sub {
+  align-items: center;
+}
+.gs-idx {
+  font-family: var(--font-sans);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(26, 124, 242, 0.3);
+}
+[data-skin="night"] .gs-idx {
+  color: rgba(125, 211, 252, 0.3);
+}
+.gs-name {
+  font-size: 19px;
+}
+.gs-online {
+  margin-left: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
