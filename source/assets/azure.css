@@ -11,10 +11,10 @@
   --radius-sm: 14px;
   --radius-pill: 999px;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
+  --font-sans: "Outfit", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-display: "Outfit", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur: 0.22s;
@@ -2369,4 +2369,265 @@ body {
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* ============ v3.3: 按 komari-theme-summer 源码对齐 ============ */
+:root {
+  --route: #0ea5c6;
+}
+html[data-skin="night"] {
+  --route: #38d9e3;
+}
+
+/* 标题/大数字用 Outfit（display），数据用 JetBrains Mono */
+.bn-clock-time,
+.bn-site,
+.node-name,
+.gs-name,
+.gs-idx,
+.rail-logo,
+.sheet-head h3 {
+  font-family: var(--font-display);
+}
+.num,
+.bn-cell-v,
+.lat-ms,
+.pstat-cur,
+.traffic-top,
+.node-io,
+.lt-cell,
+.mini .v,
+.pill,
+.chart-axis,
+.bn-sec,
+.node-sub,
+.tag,
+.nm-top,
+.lat-name,
+.lat-loss {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+/* 横幅时钟卡 */
+.bn-clock-time {
+  font-size: clamp(38px, 4vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+.bn-sec {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.bn-site {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.bn-date {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+/* HUD */
+.bn-cell-big {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.bn-hud-foot {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* 分组标题（源码：32/36px 序号，alpha 0.13/0.15） */
+.gs-idx {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: rgba(26, 124, 242, 0.13);
+}
+@media (min-width: 640px) {
+  .gs-idx {
+    font-size: 36px;
+  }
+}
+[data-skin="night"] .gs-idx {
+  color: rgba(57, 224, 214, 0.15);
+}
+.gs-name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.gs-online {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* 节点卡（源码：圆角 20px、内边距 16px） */
+.node {
+  border-radius: 20px;
+}
+.node-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.node-sub {
+  font-size: 11px;
+}
+.pill.is-plain {
+  background: rgba(15, 184, 147, 0.14);
+  color: var(--ok);
+  border-color: transparent;
+}
+[data-skin="night"] .pill.is-plain {
+  background: rgba(45, 212, 191, 0.15);
+}
+.tag {
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+}
+.nm-top {
+  font-size: 11px;
+}
+.node-io {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 11px;
+}
+.node-traffic .traffic-top {
+  font-size: 10.5px;
+}
+.node-traffic .bar {
+  height: 4px;
+}
+
+/* 延迟格（源码：无边框浅底、9px 圆角、ms 为线路青色） */
+.lat-cell {
+  background: rgba(16, 86, 164, 0.068);
+  border: 0;
+  border-radius: 9px;
+  padding: 6px;
+}
+[data-skin="night"] .lat-cell {
+  background: rgba(136, 212, 255, 0.085);
+}
+.lat-name {
+  font-size: 9.5px;
+}
+.lat-loss {
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.lat-ms {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--route);
+}
+[data-skin="night"] .lat-ms {
+  color: var(--route);
+}
+.lat-ms i {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--route);
+  opacity: 0.85;
+}
+
+/* 详情弹窗（源码：820px / 26px 圆角） */
+.modal {
+  width: min(820px, calc(100vw - 28px));
+  border-radius: 26px;
+}
+.sheet-head h3 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.mini {
+  border-radius: 14px;
+}
+.range-switch {
+  border-radius: 10px;
+}
+.rs-btn {
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* 左栏（源码桌面：悬浮 64px / 24px 圆角） */
+.rail {
+  left: 16px;
+  top: 16px;
+  bottom: 16px;
+  width: 64px;
+  border-radius: 24px;
+  border: 1px solid var(--hairline);
+  border-right: 1px solid var(--hairline);
+}
+.rail-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.rail-brand {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  opacity: 0.7;
+}
+
+@media (max-width: 480px) {
+  .bn-cell-v {
+    font-size: 10px;
+  }
+  .bn-cell {
+    padding: 8px;
+  }
+}
+
+/* 手机：改为源码同款吸顶横条（不再用底部栏） */
+@media (max-width: 1024px) {
+  .rail {
+    position: sticky;
+    top: 10px;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    height: 48px;
+    margin: 10px 12px 0;
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 0 10px;
+    border-radius: 16px;
+    border: 1px solid var(--hairline);
+    z-index: 30;
+  }
+  .rail-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    font-size: 11px;
+  }
+  .rail-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .main {
+    padding-bottom: 24px;
+  }
 }
